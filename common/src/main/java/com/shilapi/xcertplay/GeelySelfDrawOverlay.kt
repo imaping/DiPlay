@@ -210,11 +210,20 @@ internal object GeelySelfDrawRenderer {
         fullScreen: Boolean,
         nowMs: Long,
         forcePreview: Boolean = false,
+        trafficLights: List<GeelyTrafficLight> = emptyList(),
+        allowLowerHudAndCard: Boolean = true,
     ): Boolean {
         val isPreview = forcePreview || config.previewEnabled
         val activeGuidance = guidance ?: if (isPreview) DEMO_GUIDANCE else null
         val activeLanes = if (lanes.isNotEmpty()) lanes else if (isPreview) DEMO_LANES else emptyList()
-        if (activeGuidance == null && activeLanes.isEmpty()) return false
+        val activeTrafficLights = if (trafficLights.isNotEmpty()) {
+            trafficLights
+        } else if (isPreview) {
+            GeelyTrafficLightRenderer.DEMO_LIGHTS
+        } else {
+            emptyList()
+        }
+        if (activeGuidance == null && activeLanes.isEmpty() && activeTrafficLights.isEmpty()) return false
 
         val cardBaseColor = if (nightMode) Color.rgb(38, 50, 65) else Color.rgb(239, 239, 239)
         val cardTextColor = if (nightMode) Color.WHITE else Color.BLACK
@@ -223,7 +232,9 @@ internal object GeelySelfDrawRenderer {
         var animating = false
 
         // 1. W-HUD Hardware Crop Source (default x=0, y=720, w=228, h=186)
-        if (config.hudEnabled && config.hudArea.isValid && activeGuidance != null) {
+        if ((allowLowerHudAndCard || isPreview) &&
+            config.hudEnabled && config.hudArea.isValid && activeGuidance != null
+        ) {
             withClippedArea(canvas, config.hudArea) { w, h ->
                 val showHudLanes = config.laneEnabled && activeLanes.isNotEmpty() &&
                     (config.laneX == null || config.laneY == null)
@@ -286,7 +297,9 @@ internal object GeelySelfDrawRenderer {
         }
 
         // 2. Classic Cluster Navigation Card Crop Source (default x=1165, y=720, w=364, h=112)
-        if (config.cardEnabled && config.cardArea.isValid && activeGuidance != null) {
+        if ((allowLowerHudAndCard || isPreview) &&
+            config.cardEnabled && config.cardArea.isValid && activeGuidance != null
+        ) {
             val area = config.cardArea
             val isFullWidthInSingleSlot = !config.fullscreenCardEnabled &&
                 fullScreen &&
@@ -331,9 +344,9 @@ internal object GeelySelfDrawRenderer {
         }
 
         // 3. Fullscreen Map Navigation Card (default x=595, y=118, w=728, h=112)
-        if (config.fullscreenCardEnabled && (fullScreen || isPreview) &&
+        val hasFullscreenCard = config.fullscreenCardEnabled && (fullScreen || isPreview) &&
             config.fullscreenCardArea.isValid && activeGuidance != null
-        ) {
+        if (hasFullscreenCard && activeGuidance != null) {
             withClippedArea(canvas, config.fullscreenCardArea) { w, h ->
                 drawCardGradientBackground(canvas, w.toFloat(), h.toFloat(), cardBaseColor, nightMode)
                 if (drawFullscreenCardContent(
@@ -352,14 +365,22 @@ internal object GeelySelfDrawRenderer {
         }
 
         // 4. Standalone Lane Guidance Bar (when laneX/laneY configured or attached below fullscreen card)
+        var hasLaneBarBelowCard = false
         if (config.laneEnabled && activeLanes.isNotEmpty()) {
             val laneCount = activeLanes.size.coerceIn(1, 12)
             val laneBoxWidth = (laneCount * 54).coerceIn(140, 648)
             val laneBoxHeight = 76
+            val customLane = if (config.laneX != null && config.laneY != null) {
+                GeelyOverlayArea(config.laneX, config.laneY, laneBoxWidth, laneBoxHeight).clamp()
+            } else {
+                null
+            }
             val laneArea: GeelyOverlayArea? = when {
-                config.laneX != null && config.laneY != null ->
-                    GeelyOverlayArea(config.laneX, config.laneY, laneBoxWidth, laneBoxHeight).clamp()
+                customLane != null &&
+                    (allowLowerHudAndCard || isPreview || customLane.bottom <= GeelyOverlayArea.VIDEO_HEIGHT) ->
+                    customLane
                 config.fullscreenCardEnabled && (fullScreen || isPreview) -> {
+                    hasLaneBarBelowCard = true
                     val anchor = config.fullscreenCardArea
                     val lx = anchor.x + (anchor.width - laneBoxWidth) / 2
                     val ly = (anchor.bottom + 8).coerceAtMost(GeelyOverlayArea.VIDEO_HEIGHT - laneBoxHeight - 8)
@@ -381,6 +402,18 @@ internal object GeelySelfDrawRenderer {
                     )
                 }
             }
+        }
+
+        // 5. Traffic Light Countdown Capsules (fullscreen map / mecha header band)
+        if (config.trafficLightEnabled && (fullScreen || isPreview) && activeTrafficLights.isNotEmpty()) {
+            GeelyTrafficLightRenderer.draw(
+                canvas = canvas,
+                config = config,
+                lights = activeTrafficLights,
+                nightMode = nightMode,
+                hasFullscreenCard = hasFullscreenCard,
+                hasLaneBarBelowCard = hasLaneBarBelowCard,
+            )
         }
 
         return animating
@@ -851,6 +884,22 @@ internal class GeelySelfDrawCanvasView(context: Context) : View(context) {
             }
         }
 
+    var trafficLights: List<GeelyTrafficLight> = emptyList()
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var allowLowerHudAndCard: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     var nightMode: Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -905,6 +954,8 @@ internal class GeelySelfDrawCanvasView(context: Context) : View(context) {
             fullScreen = fullScreen,
             nowMs = SystemClock.uptimeMillis(),
             forcePreview = forcePreview,
+            trafficLights = trafficLights,
+            allowLowerHudAndCard = allowLowerHudAndCard,
         )
         canvas.restoreToCount(save)
         if (animating) {

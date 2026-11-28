@@ -47,6 +47,9 @@ internal object GeelyClusterEnhancer {
     private var nativeMapSubscription: (() -> Unit)? = null
     private var nativeMapObserverRegistering: Boolean = false
     private var nativeMapProjected: Boolean = false
+    private var nativeNavSubscription: (() -> Unit)? = null
+    @Volatile
+    private var latestNativeNav: GeelyNativeNavSnapshot = GeelyNativeNavSnapshot()
     private var syncingPersistentThemeWindow: Boolean = false
     private var hostNightObserverRemoval: (() -> Unit)? = null
     private var vehicleDayNightRemoval: (() -> Unit)? = null
@@ -361,6 +364,85 @@ internal object GeelyClusterEnhancer {
         }
     }
 
+    private fun ensureNativeNavObserver(context: Context) {
+        val app = context.applicationContext
+        val cfg = GeelyClusterPrefs.load(app)
+        if (!GeelyVehicleDetector.isGeelyOrEcarx(app) || !cfg.nativeAmapNavEnabled) {
+            stopNativeNavObserver()
+            return
+        }
+        if (nativeNavSubscription != null) return
+        nativeNavSubscription = GeelyNativeNavClient.observe(app, hostLogger) { snapshot ->
+            latestNativeNav = snapshot
+            runOnMain { applySelfDrawState(app) }
+        }
+    }
+
+    private fun stopNativeNavObserver() {
+        nativeNavSubscription?.invoke()
+        nativeNavSubscription = null
+        val hadContent = latestNativeNav.hasVisualContent
+        latestNativeNav = GeelyNativeNavSnapshot()
+        if (hadContent) {
+            hostAppContext?.let { app -> runOnMain { applySelfDrawState(app, syncOverlay = false) } }
+        }
+    }
+
+    private fun applySelfDrawState(app: Context, syncOverlay: Boolean = true) {
+        val cfg = GeelyClusterPrefs.load(app)
+        val usingCarPlayNav = latestGuidance != null || latestLanes.isNotEmpty()
+        val nativeOverlayEligible = !usingCarPlayNav &&
+            cfg.nativeAmapNavEnabled &&
+            !cfg.dialThemeStyle.isOemNative &&
+            (isFullScreenPresentationActive || isPersistentThemeActive()) &&
+            latestNativeNav.hasVisualContent
+
+        val effectiveGuidance = when {
+            usingCarPlayNav -> latestGuidance
+            nativeOverlayEligible -> latestNativeNav.guidance
+            else -> null
+        }
+        val effectiveLanes = when {
+            usingCarPlayNav -> latestLanes
+            nativeOverlayEligible -> latestNativeNav.lanes
+            else -> emptyList()
+        }
+        val effectiveLights = if (nativeOverlayEligible && cfg.trafficLightEnabled) {
+            latestNativeNav.trafficLights
+        } else {
+            emptyList()
+        }
+        val allowLower = usingCarPlayNav
+        val effectiveFullScreen = !cfg.dialThemeStyle.isOemNative &&
+            (isFullScreenPresentationActive || nativeOverlayEligible)
+
+        if (syncOverlay &&
+            (usingCarPlayNav || nativeOverlayEligible || cfg.previewEnabled || overlayWindow?.attached == true)
+        ) {
+            syncStandaloneOverlayWindow(app)
+        }
+
+        overlayWindow?.view?.let { v ->
+            v.config = cfg
+            v.fullScreen = effectiveFullScreen
+            v.guidance = effectiveGuidance
+            v.lanes = effectiveLanes
+            v.trafficLights = effectiveLights
+            v.allowLowerHudAndCard = allowLower
+            v.invalidate()
+        }
+        activePresentationSelfDrawView?.let { v ->
+            v.visibility = if (overlayWindow?.attached == true) View.INVISIBLE else View.VISIBLE
+            v.config = cfg
+            v.fullScreen = effectiveFullScreen
+            v.guidance = effectiveGuidance
+            v.lanes = effectiveLanes
+            v.trafficLights = effectiveLights
+            v.allowLowerHudAndCard = allowLower
+            v.invalidate()
+        }
+    }
+
     private fun ensureHostNightObserver() {
         if (hostNightObserverRemoval != null) return
         hostNightObserverRemoval = AppAppearanceRuntime.observeHost { night ->
@@ -415,16 +497,21 @@ internal object GeelyClusterEnhancer {
     private val laneListenerHook: (List<LaneGuidanceLane>) -> Unit = { lanes ->
         previousLaneListener?.invoke(lanes)
         latestLanes = lanes
-        overlayWindow?.view?.let { v ->
-            v.post {
-                v.lanes = lanes
-                v.invalidate()
+        val app = hostAppContext
+        if (app != null) {
+            runOnMain { applySelfDrawState(app, syncOverlay = false) }
+        } else {
+            overlayWindow?.view?.let { v ->
+                v.post {
+                    v.lanes = lanes
+                    v.invalidate()
+                }
             }
-        }
-        activePresentationSelfDrawView?.let { v ->
-            v.post {
-                v.lanes = lanes
-                v.invalidate()
+            activePresentationSelfDrawView?.let { v ->
+                v.post {
+                    v.lanes = lanes
+                    v.invalidate()
+                }
             }
         }
     }
@@ -492,16 +579,22 @@ internal object GeelyClusterEnhancer {
             if (cfg.dialThemeStyle.usesDialChrome) {
                 applyVehicleMediaIfStandby()
                 ensureNativeMapObserver(app)
+                ensureNativeNavObserver(app)
+                applySelfDrawState(app)
             } else if (cfg.dialThemeStyle.isPureMap) {
                 stopVehicleMediaObserver()
                 ensureNativeMapObserver(app)
+                ensureNativeNavObserver(app)
+                applySelfDrawState(app)
             } else {
                 stopVehicleMediaObserver()
                 stopNativeMapObserver()
+                stopNativeNavObserver()
             }
         } else {
             stopVehicleMediaObserver()
             stopNativeMapObserver()
+            stopNativeNavObserver()
             hostNightObserverRemoval?.invoke()
             hostNightObserverRemoval = null
             vehicleDayNightRemoval?.invoke()
@@ -524,8 +617,10 @@ internal object GeelyClusterEnhancer {
         ensureHostNightObserver()
         ensureVehicleDayNightObserver(app)
         ensureVehicleMediaObserver(app)
+        ensureNativeNavObserver(app)
         runOnMain {
             syncPersistentThemeWindow(app, requestFullScreen = true)
+            applySelfDrawState(app)
         }
     }
 
@@ -554,6 +649,7 @@ internal object GeelyClusterEnhancer {
         if (initialCfg.dialThemeStyle.usesDialChrome) {
             ensureVehicleMediaObserver(app)
         }
+        ensureNativeNavObserver(app)
         runOnMain {
             val cfgNow = GeelyClusterPrefs.load(app)
             if (cfgNow.dialThemeStyle.isOemNative || cfgNow.dialThemeStyle.isPureMap) {
@@ -650,6 +746,8 @@ internal object GeelyClusterEnhancer {
             detachBackgroundTurnListener()
             stopVehicleMediaObserver()
             stopNativeMapObserver()
+            stopNativeNavObserver()
+            GeelyKx11A2VhalSource.stop()
             vehicleDayNightRemoval?.invoke()
             vehicleDayNightRemoval = null
             carPlayNightSink = null
@@ -678,9 +776,11 @@ internal object GeelyClusterEnhancer {
         GeelyClusterPrefs.prefs(app).registerOnSharedPreferenceChangeListener(prefsListener)
         ensureHostNightObserver()
         ensureVehicleDayNightObserver(app)
+        ensureNativeNavObserver(app)
         syncStandaloneOverlayWindow(app)
         syncPersistentThemeWindow(app, requestFullScreen = false)
         ensureCarPlayMusicSubscription()
+        applySelfDrawState(app)
     }
 
     /** Called in `CarPlayHostActivity.onDestroy`. */
@@ -718,30 +818,13 @@ internal object GeelyClusterEnhancer {
         }
         isFullScreenPresentationActive = presentationShowing
 
-        val cfg = GeelyClusterPrefs.load(context)
-        val effectiveFullScreen = presentationShowing && !cfg.dialThemeStyle.isOemNative
         val routeActive = guidance != null
         currentFakeUltraView?.apply {
             carPlayConnected = presentationShowing
             this.routeActive = presentationShowing && routeActive
         }
 
-        syncStandaloneOverlayWindow(context.applicationContext)
-
-        overlayWindow?.view?.let { v ->
-            v.fullScreen = effectiveFullScreen
-            v.guidance = guidance
-            v.lanes = latestLanes
-            v.invalidate()
-        }
-
-        activePresentationSelfDrawView?.let { v ->
-            v.visibility = if (overlayWindow?.attached == true) View.INVISIBLE else View.VISIBLE
-            v.fullScreen = effectiveFullScreen
-            v.guidance = guidance
-            v.lanes = latestLanes
-            v.invalidate()
-        }
+        applySelfDrawState(context.applicationContext)
     }
 
     /**
@@ -863,6 +946,7 @@ internal object GeelyClusterEnhancer {
         activePresentationSelfDrawView = selfDrawView
         activePresentationInnerRoot = currentRoot
         syncStockClusterViewsVisibility(currentRoot, config)
+        applySelfDrawState(context.applicationContext, syncOverlay = false)
         return outerRoot
     }
 
@@ -901,6 +985,7 @@ internal object GeelyClusterEnhancer {
         GeelyClusterPrefs.prefs(app).registerOnSharedPreferenceChangeListener(prefsListener)
         ensureHostNightObserver()
         ensureVehicleDayNightObserver(app)
+        ensureNativeNavObserver(app)
 
         if (!cfg.dialThemeStyle.isOemNative && cfg.launchThemeOnStart) {
             syncPersistentThemeWindow(app, requestFullScreen = false, assumeCarPlayActive = true)
@@ -929,8 +1014,7 @@ internal object GeelyClusterEnhancer {
             wasInPhoneCall = false
             if (GeelyClusterDisplay.supported()) GeelyClusterProjection.set(false, app)
             syncStandaloneOverlayWindow(app)
-            overlayWindow?.view?.fullScreen = false
-            activePresentationSelfDrawView?.fullScreen = false
+            applySelfDrawState(app, syncOverlay = false)
             syncClusterWheelKeyActive(app)
             return
         }
@@ -954,8 +1038,7 @@ internal object GeelyClusterEnhancer {
         mainHandler.postDelayed(callRecoveryTick, 1000L)
 
         syncStandaloneOverlayWindow(app)
-        overlayWindow?.view?.fullScreen = true
-        activePresentationSelfDrawView?.fullScreen = true
+        applySelfDrawState(app, syncOverlay = false)
         syncClusterWheelKeyActive(app)
     }
 
@@ -1005,6 +1088,7 @@ internal object GeelyClusterEnhancer {
         when {
             keepMechaWindowAlive && app != null -> {
                 ensureNativeMapObserver(app)
+                ensureNativeNavObserver(app)
                 if (!keepCarPlaySession || !carPlayTrackActive) {
                     applyVehicleMediaIfStandby()
                 }
@@ -1017,9 +1101,11 @@ internal object GeelyClusterEnhancer {
                 stopVehicleMediaObserver()
                 if (cfg.hasClusterThemeCapability) {
                     ensureNativeMapObserver(app)
+                    ensureNativeNavObserver(app)
                     GeelyClusterKeepAliveService.start(app)
                 } else {
                     stopNativeMapObserver()
+                    stopNativeNavObserver()
                 }
                 activeDimController?.restoreClassicCluster()
                 if (GeelyClusterDisplay.supported()) GeelyClusterProjection.set(false, app)
@@ -1028,6 +1114,7 @@ internal object GeelyClusterEnhancer {
                 closePersistentThemeWindow()
                 lastRenderedOnCluster = false
                 stopNativeMapObserver()
+                stopNativeNavObserver()
                 stopVehicleMediaObserver()
                 if (cfg.hasClusterThemeCapability) {
                     GeelyClusterKeepAliveService.start(app)
@@ -1036,20 +1123,26 @@ internal object GeelyClusterEnhancer {
             else -> {
                 lastRenderedOnCluster = false
                 stopNativeMapObserver()
+                stopNativeNavObserver()
                 activeDimController?.restoreClassicCluster()
                 if (app != null && GeelyClusterDisplay.supported()) GeelyClusterProjection.set(false, app)
             }
         }
 
-        overlayWindow?.view?.apply {
-            fullScreen = false
-            if (!keepBackgroundGuidance) {
-                guidance = null
-                lanes = emptyList()
+        if (app != null) {
+            applySelfDrawState(app)
+            syncClusterWheelKeyActive(app)
+        } else {
+            overlayWindow?.view?.apply {
+                fullScreen = false
+                if (!keepBackgroundGuidance) {
+                    guidance = null
+                    lanes = emptyList()
+                    trafficLights = emptyList()
+                }
+                invalidate()
             }
-            invalidate()
         }
-        app?.let(::syncClusterWheelKeyActive)
     }
 
     /**
@@ -1308,7 +1401,7 @@ internal object GeelyClusterEnhancer {
         runOnMain {
             val cfg = GeelyClusterPrefs.load(appCtx)
             val effectiveNight = resolveEffectiveNightMode(cfg, appCtx)
-            val effectiveFullScreen = isFullScreenPresentationActive && !cfg.dialThemeStyle.isOemNative
+            ensureNativeNavObserver(appCtx)
             syncPersistentThemeWindow(appCtx, requestFullScreen = false)
             activeFakeUltraView?.apply {
                 config = cfg
@@ -1324,19 +1417,14 @@ internal object GeelyClusterEnhancer {
             activePresentationSelfDrawView?.apply {
                 config = cfg
                 nightMode = effectiveNight
-                fullScreen = effectiveFullScreen
-                invalidate()
             }
             syncStockClusterViewsVisibility(activePresentationInnerRoot, cfg)
             syncStandaloneOverlayWindow(appCtx)
             overlayWindow?.view?.apply {
                 config = cfg
                 nightMode = effectiveNight
-                fullScreen = effectiveFullScreen
-                invalidate()
             }
-            activePresentationSelfDrawView?.visibility =
-                if (overlayWindow?.attached == true) View.INVISIBLE else View.VISIBLE
+            applySelfDrawState(appCtx, syncOverlay = false)
             syncClusterWheelKeyActive(appCtx)
             EcarxKx11WheelKeys.settingsChanged()
         }
@@ -1426,8 +1514,7 @@ internal object GeelyClusterEnhancer {
                 stopNativeMapObserver()
                 stopVehicleMediaObserver()
             }
-            overlayWindow?.view?.fullScreen = false
-            activePresentationSelfDrawView?.fullScreen = false
+            applySelfDrawState(appContext, syncOverlay = false)
             mainHandler.removeCallbacks(callRecoveryTick)
             GeelyClusterKeepAliveService.start(appContext)
             syncClusterWheelKeyActive(appContext)
@@ -1486,11 +1573,10 @@ internal object GeelyClusterEnhancer {
                 if (GeelyClusterDisplay.supported()) GeelyClusterProjection.set(true, appContext)
             }
             if (isFullScreenPresentationActive) {
-                overlayWindow?.view?.fullScreen = true
-                activePresentationSelfDrawView?.fullScreen = true
                 mainHandler.removeCallbacks(callRecoveryTick)
                 mainHandler.postDelayed(callRecoveryTick, 1000L)
             }
+            applySelfDrawState(appContext)
             lastAppliedThemeStyle = cfg.dialThemeStyle
             lastRenderedOnCluster = true
             return
@@ -1537,11 +1623,10 @@ internal object GeelyClusterEnhancer {
             )
             if (GeelyClusterDisplay.supported()) GeelyClusterProjection.set(true, appContext)
             if (isFullScreenPresentationActive) {
-                overlayWindow?.view?.fullScreen = true
-                activePresentationSelfDrawView?.fullScreen = true
                 mainHandler.removeCallbacks(callRecoveryTick)
                 mainHandler.postDelayed(callRecoveryTick, 1000L)
             }
+            applySelfDrawState(appContext)
             lastAppliedThemeStyle = cfg.dialThemeStyle
             lastRenderedOnCluster = true
         } else {
@@ -1569,6 +1654,10 @@ internal object GeelyClusterEnhancer {
         if (wasAttached && handBackIfIdle && !isFullScreenPresentationActive) {
             activeDimController?.restoreClassicCluster()
             if (GeelyClusterDisplay.supported()) GeelyClusterProjection.set(false, appContext)
+        }
+        if (!isFullScreenPresentationActive && !allowRecallStandby) {
+            stopNativeNavObserver()
+            GeelyKx11A2VhalSource.stop()
         }
     }
 
@@ -1599,9 +1688,7 @@ internal object GeelyClusterEnhancer {
         ) {
             currentWindow.view.config = cfg
             currentWindow.view.nightMode = effectiveNight
-            currentWindow.view.fullScreen = isFullScreenPresentationActive
-            currentWindow.view.guidance = latestGuidance
-            currentWindow.view.lanes = latestLanes
+            applySelfDrawState(appContext, syncOverlay = false)
             return
         }
         closeStandaloneOverlayWindow()
@@ -1609,10 +1696,8 @@ internal object GeelyClusterEnhancer {
         if (newWindow.attach()) {
             newWindow.view.config = cfg
             newWindow.view.nightMode = effectiveNight
-            newWindow.view.fullScreen = isFullScreenPresentationActive
-            newWindow.view.guidance = latestGuidance
-            newWindow.view.lanes = latestLanes
             overlayWindow = newWindow
+            applySelfDrawState(appContext, syncOverlay = false)
         } else {
             newWindow.close()
         }
@@ -1647,6 +1732,8 @@ internal object GeelyClusterEnhancer {
             searchIndexSink.add("原车经典仪表主题")
             searchIndexSink.add("方向盘主题切换快捷键")
             searchIndexSink.add("W-HUD 抬头显示引导")
+            searchIndexSink.add("原厂高德导航同步")
+            searchIndexSink.add("红绿灯倒计时")
             searchIndexSink.add("方向盘视图循环切换键")
             searchIndexSink.add("中央专辑滚动歌词")
             searchIndexSink.add("车机本地与蓝牙音乐歌词")

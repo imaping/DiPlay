@@ -85,8 +85,18 @@ internal object GeelyEcarxSensorReader {
 
     fun poll(context: Context): GeelyClusterSensorSnapshot = synchronized(lock) {
         val now = SystemClock.elapsedRealtime()
-        val sensor = ensureSensor(context.applicationContext) ?: return latestSnapshot
-        val method = sensorValueMethod ?: return latestSnapshot
+        if (GeelyKx11A2VhalSource.isEligibleDevice()) {
+            GeelyKx11A2VhalSource.ensureStarted(logger)
+        }
+        val vhalRpm = GeelyKx11A2VhalSource.latestSnapshot().freshRpm(now)
+        val sensor = ensureSensor(context.applicationContext)
+        val method = sensorValueMethod
+        if (sensor == null || method == null) {
+            if (vhalRpm != null) {
+                latestSnapshot = latestSnapshot.copy(rpm = GeelyTimedFloat(vhalRpm, now))
+            }
+            return latestSnapshot
+        }
 
         val speedRaw = invokeSensor(sensor, method, SENSOR_SPEED)
         val speedKmh = if (speedRaw != null && speedRaw.isFinite()) {
@@ -98,10 +108,11 @@ internal object GeelyEcarxSensorReader {
         }
 
         val rpmRaw = invokeSensor(sensor, method, SENSOR_RPM)
-        val rpm = if (rpmRaw != null && rpmRaw.isFinite() && rpmRaw in 0f..20000f) {
-            GeelyTimedFloat(rpmRaw, now)
-        } else {
-            latestSnapshot.rpm
+        val rpm = when {
+            rpmRaw != null && rpmRaw.isFinite() && rpmRaw in 0f..20000f &&
+                !(rpmRaw == 0f && vhalRpm != null && vhalRpm > 10f) -> GeelyTimedFloat(rpmRaw, now)
+            vhalRpm != null -> GeelyTimedFloat(vhalRpm, now)
+            else -> latestSnapshot.rpm
         }
 
         val avgFuelRaw = invokeSensor(sensor, method, SENSOR_AVG_FUEL)
@@ -225,15 +236,32 @@ internal class GeelyDimMenuController(
     var lastActiveSwitchElapsedMs: Long = 0L
         private set
 
-    fun enterFullScreenMap(): Boolean = switchNaviMode(MODE_FULLSCREEN_MAP)
+    fun enterFullScreenMap(): Boolean {
+        if (GeelyApi30DimActivation.shouldUseDirectRoute(appContext)) {
+            lastActiveSwitchElapsedMs = SystemClock.elapsedRealtime()
+            return GeelyApi30DimActivation.activate(appContext, log)
+        }
+        return switchNaviMode(MODE_FULLSCREEN_MAP)
+    }
 
-    fun restoreClassicCluster(): Boolean = switchNaviMode(MODE_CLASSIC_CLUSTER)
+    fun restoreClassicCluster(): Boolean {
+        if (GeelyApi30DimActivation.shouldUseDirectRoute(appContext)) {
+            lastActiveSwitchElapsedMs = SystemClock.elapsedRealtime()
+            return GeelyApi30DimActivation.release(log)
+        }
+        return switchNaviMode(MODE_CLASSIC_CLUSTER)
+    }
 
-    fun getNaviMode(): Int? = runCatching {
-        val target = ensureDimMenuInteraction() ?: return null
-        val method = getNaviModeMethod ?: return null
-        (method.invoke(target) as? Number)?.toInt()
-    }.getOrNull()
+    fun getNaviMode(): Int? {
+        if (GeelyApi30DimActivation.shouldUseDirectRoute(appContext)) {
+            return if (GeelyApi30DimActivation.ownedActive) MODE_FULLSCREEN_MAP else MODE_CLASSIC_CLUSTER
+        }
+        return runCatching {
+            val target = ensureDimMenuInteraction() ?: return null
+            val method = getNaviModeMethod ?: return null
+            (method.invoke(target) as? Number)?.toInt()
+        }.getOrNull()
+    }
 
     /**
      * Robustly re-enters full-screen map mode (`Mode 3`), including after a phone call or
@@ -241,6 +269,10 @@ internal class GeelyDimMenuController(
      * mode state causes a single `switchNaviMode(3)` call to be ignored.
      */
     fun forceReenterFullScreenMap(reason: String = "manual"): Boolean {
+        if (GeelyApi30DimActivation.shouldUseDirectRoute(appContext)) {
+            lastActiveSwitchElapsedMs = SystemClock.elapsedRealtime()
+            return GeelyApi30DimActivation.reassert(appContext, reason, log)
+        }
         val before = getNaviMode()
         log("GeelyDimMenu: forceReenter($reason) beforeMode=$before")
         val directOk = switchNaviMode(MODE_FULLSCREEN_MAP)
@@ -267,12 +299,23 @@ internal class GeelyDimMenuController(
     }
 
     fun resetCachedHandle() {
+        if (GeelyApi30DimActivation.shouldUseDirectRoute(appContext)) {
+            GeelyApi30DimActivation.reset()
+        }
         dimMenuInteraction = null
         switchNaviModeMethod = null
         getNaviModeMethod = null
     }
 
     fun switchNaviMode(mode: Int): Boolean {
+        if (GeelyApi30DimActivation.shouldUseDirectRoute(appContext)) {
+            lastActiveSwitchElapsedMs = SystemClock.elapsedRealtime()
+            return if (mode == MODE_FULLSCREEN_MAP) {
+                GeelyApi30DimActivation.activate(appContext, log)
+            } else {
+                GeelyApi30DimActivation.release(log)
+            }
+        }
         lastActiveSwitchElapsedMs = SystemClock.elapsedRealtime()
         return runCatching {
             val target = ensureDimMenuInteraction() ?: return false

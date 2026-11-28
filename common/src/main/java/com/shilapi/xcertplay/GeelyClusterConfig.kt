@@ -266,6 +266,8 @@ internal data class GeelySelfDrawConfig(
     val cardEnabled: Boolean = true,
     val fullscreenCardEnabled: Boolean = true,
     val laneEnabled: Boolean = true,
+    val trafficLightEnabled: Boolean = true,
+    val nativeAmapNavEnabled: Boolean = true,
     val hudArea: GeelyOverlayArea = GeelyOverlayArea.DEFAULT_HUD,
     val cardArea: GeelyOverlayArea = GeelyOverlayArea.DEFAULT_CARD,
     val fullscreenCardArea: GeelyOverlayArea = GeelyOverlayArea.DEFAULT_FULLSCREEN_CARD,
@@ -321,7 +323,7 @@ internal data class GeelySelfDrawConfig(
         get() = themeSwitchKeyCode > 0 && themeSwitchKeyCode == effectiveTelemetrySwitchKeyCode
 
     val hasAnySelfDrawOverlay: Boolean
-        get() = hudEnabled || cardEnabled || fullscreenCardEnabled || laneEnabled || previewEnabled
+        get() = hudEnabled || cardEnabled || fullscreenCardEnabled || laneEnabled || trafficLightEnabled || previewEnabled
 
     val hasAnyClusterVisual: Boolean
         get() = when {
@@ -350,6 +352,8 @@ internal object GeelyClusterPrefs {
     private const val KEY_CARD_ENABLED = "self_draw_card_enabled"
     private const val KEY_FULLSCREEN_CARD_ENABLED = "self_draw_fullscreen_card_enabled"
     private const val KEY_LANE_ENABLED = "self_draw_lane_enabled"
+    private const val KEY_TRAFFIC_LIGHT_ENABLED = "self_draw_traffic_light_enabled"
+    private const val KEY_NATIVE_AMAP_NAV_ENABLED = "self_draw_native_amap_nav_enabled"
     private const val KEY_LANE_X = "self_draw_lane_x"
     private const val KEY_LANE_Y = "self_draw_lane_y"
     private const val KEY_PREVIEW_ENABLED = "self_draw_preview_enabled"
@@ -443,6 +447,8 @@ internal object GeelyClusterPrefs {
             cardEnabled = sp.getBoolean(KEY_CARD_ENABLED, true),
             fullscreenCardEnabled = sp.getBoolean(KEY_FULLSCREEN_CARD_ENABLED, true),
             laneEnabled = sp.getBoolean(KEY_LANE_ENABLED, true),
+            trafficLightEnabled = sp.getBoolean(KEY_TRAFFIC_LIGHT_ENABLED, true),
+            nativeAmapNavEnabled = sp.getBoolean(KEY_NATIVE_AMAP_NAV_ENABLED, true),
             hudArea = hudArea,
             cardArea = cardArea,
             fullscreenCardArea = fullscreenCardArea,
@@ -462,7 +468,7 @@ internal object GeelyClusterPrefs {
             dialThemeStyle = GeelyClusterThemeStyle.fromName(sp.getString(KEY_DIAL_THEME_STYLE, null)),
             appearanceMode = GeelyClusterAppearanceMode.fromName(sp.getString(KEY_APPEARANCE_MODE, null)),
             launchThemeOnStart = sp.getBoolean(KEY_LAUNCH_THEME_ON_START, false),
-            preferredDisplayId = sp.getInt(KEY_DISPLAY_ID, 2),
+            preferredDisplayId = sp.getInt(KEY_DISPLAY_ID, GeelyVehicleDetector.defaultClusterDisplayId(context)),
             centerMode = GeelyClusterCenterMode.fromName(sp.getString(KEY_CENTER_MODE, null)),
             centerSwitchKeyCode = primaryKeyCode,
             centerSwitchTrigger = primaryTrigger,
@@ -491,6 +497,8 @@ internal object GeelyClusterPrefs {
             .putBoolean(KEY_CARD_ENABLED, config.cardEnabled)
             .putBoolean(KEY_FULLSCREEN_CARD_ENABLED, config.fullscreenCardEnabled)
             .putBoolean(KEY_LANE_ENABLED, config.laneEnabled)
+            .putBoolean(KEY_TRAFFIC_LIGHT_ENABLED, config.trafficLightEnabled)
+            .putBoolean(KEY_NATIVE_AMAP_NAV_ENABLED, config.nativeAmapNavEnabled)
             .putBoolean(KEY_PREVIEW_ENABLED, config.previewEnabled)
             .putBoolean(KEY_MAP_THEME_DARK, config.mapThemeDark)
             .putBoolean(KEY_MAP_VIGNETTE_ENABLED, config.mapVignetteEnabled)
@@ -590,6 +598,14 @@ internal object GeelyVehicleDetector {
         cachedPackageMatch = matched
         return matched
     }
+
+    fun isKx11A2(): Boolean {
+        val combined = "${Build.PRODUCT} ${Build.DEVICE} ${Build.MODEL}".uppercase(Locale.US)
+        return "KX11_A2" in combined || "KX11A2" in combined
+    }
+
+    fun defaultClusterDisplayId(context: Context? = null): Int =
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.R && isGeelyOrEcarx(context)) 4 else 2
 
     fun isComposite1080Display(display: Display): Boolean {
         val size = ClusterMapPresentation.sizeOf(display)

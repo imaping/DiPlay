@@ -2217,6 +2217,26 @@ internal class GeelyClusterSettingsPanel(
             config = config.copy(laneEnabled = checked)
             onConfigUpdated()
         }
+        card.addView(createHairline())
+        addFlatSwitchRow(
+            container = card,
+            title = "原厂高德导航同步",
+            subtitle = "未开启 CarPlay 导航时，自动同步原车高德顶部转向卡与车道至全屏/机甲主题（不占用原车 W-HUD）。",
+            checked = config.nativeAmapNavEnabled,
+        ) { checked ->
+            config = config.copy(nativeAmapNavEnabled = checked)
+            onConfigUpdated()
+        }
+        card.addView(createHairline())
+        addFlatSwitchRow(
+            container = card,
+            title = "红绿灯倒计时",
+            subtitle = "全屏地图与机甲主题顶部显示原车高德红绿灯读秒胶囊（CarPlay 导航时自动让位）。",
+            checked = config.trafficLightEnabled,
+        ) { checked ->
+            config = config.copy(trafficLightEnabled = checked)
+            onConfigUpdated()
+        }
 
         parent.addView(card, matchWrap(bottomMargin = dp(GeelyUiDimens.BLOCK_GAP_DP)))
     }

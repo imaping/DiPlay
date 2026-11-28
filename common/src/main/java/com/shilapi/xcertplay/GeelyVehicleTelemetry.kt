@@ -292,6 +292,9 @@ internal object GeelyVehicleTelemetryReader {
     fun poll(context: Context): GeelyVehicleTelemetrySnapshot = synchronized(lock) {
         val app = context.applicationContext
         val now = SystemClock.elapsedRealtime()
+        if (GeelyKx11A2VhalSource.isEligibleDevice()) {
+            GeelyKx11A2VhalSource.ensureStarted()
+        }
         ensureCustomTripLoadedLocked(app)
         ensureManagersLocked(app)
 
@@ -305,8 +308,8 @@ internal object GeelyVehicleTelemetryReader {
         updateIntegratorsLocked(app, now, speedKmh)
 
         val trip = readTripTelemetryLocked(sensor)
-        val tires = readTireTelemetryLocked(sensor)
-        val vehicle = readVehicleInfoTelemetryLocked(sensor)
+        val tires = readTireTelemetryLocked(sensor, now)
+        val vehicle = readVehicleInfoTelemetryLocked(sensor, now)
 
         val snapshot = GeelyVehicleTelemetrySnapshot(
             trip = trip,
@@ -476,20 +479,66 @@ internal object GeelyVehicleTelemetryReader {
         )
     }
 
-    private fun readTireTelemetryLocked(sensor: Any?): GeelyTireTelemetry {
-        if (sensor == null) return GeelyTireTelemetry()
-        val anySup = isSupported(sensor, TIRE_PRESSURE_FL) ||
-            isSupported(sensor, TIRE_PRESSURE_FR) ||
-            isSupported(sensor, TIRE_PRESSURE_RL) ||
-            isSupported(sensor, TIRE_PRESSURE_RR) ||
-            isSupported(sensor, TIRE_TEMP_FL)
+    private fun readTireTelemetryLocked(sensor: Any?, now: Long): GeelyTireTelemetry {
+        val vhal = GeelyKx11A2VhalSource.latestSnapshot()
+        val vhalHasTires = vhal.hasFreshTires(now)
+        if (sensor == null && !vhalHasTires) return GeelyTireTelemetry()
 
-        val fl = readSingleTire(sensor, TIRE_PRESSURE_FL, TIRE_TEMP_FL, TIRE_WARN_FL, TIRE_WARN_TEMP_FL, TIRE_WARN_LEAK_FL, TIRE_STATE_FL)
-        val fr = readSingleTire(sensor, TIRE_PRESSURE_FR, TIRE_TEMP_FR, TIRE_WARN_FR, TIRE_WARN_TEMP_FR, TIRE_WARN_LEAK_FR, TIRE_STATE_FR)
-        val rl = readSingleTire(sensor, TIRE_PRESSURE_RL, TIRE_TEMP_RL, TIRE_WARN_RL, TIRE_WARN_TEMP_RL, TIRE_WARN_LEAK_RL, TIRE_STATE_RL)
-        val rr = readSingleTire(sensor, TIRE_PRESSURE_RR, TIRE_TEMP_RR, TIRE_WARN_RR, TIRE_WARN_TEMP_RR, TIRE_WARN_LEAK_RR, TIRE_STATE_RR)
-        val sysState = readEvent(sensor, TIRE_TPMS_SYS_STATES)
-            ?.takeIf { it != Int.MIN_VALUE && it != -1 && it != 0 }
+        val anySup = sensor != null && (
+            isSupported(sensor, TIRE_PRESSURE_FL) ||
+                isSupported(sensor, TIRE_PRESSURE_FR) ||
+                isSupported(sensor, TIRE_PRESSURE_RL) ||
+                isSupported(sensor, TIRE_PRESSURE_RR) ||
+                isSupported(sensor, TIRE_TEMP_FL)
+            )
+
+        val rawFl = if (sensor != null) {
+            readSingleTire(sensor, TIRE_PRESSURE_FL, TIRE_TEMP_FL, TIRE_WARN_FL, TIRE_WARN_TEMP_FL, TIRE_WARN_LEAK_FL, TIRE_STATE_FL)
+        } else {
+            GeelyTireReading()
+        }
+        val rawFr = if (sensor != null) {
+            readSingleTire(sensor, TIRE_PRESSURE_FR, TIRE_TEMP_FR, TIRE_WARN_FR, TIRE_WARN_TEMP_FR, TIRE_WARN_LEAK_FR, TIRE_STATE_FR)
+        } else {
+            GeelyTireReading()
+        }
+        val rawRl = if (sensor != null) {
+            readSingleTire(sensor, TIRE_PRESSURE_RL, TIRE_TEMP_RL, TIRE_WARN_RL, TIRE_WARN_TEMP_RL, TIRE_WARN_LEAK_RL, TIRE_STATE_RL)
+        } else {
+            GeelyTireReading()
+        }
+        val rawRr = if (sensor != null) {
+            readSingleTire(sensor, TIRE_PRESSURE_RR, TIRE_TEMP_RR, TIRE_WARN_RR, TIRE_WARN_TEMP_RR, TIRE_WARN_LEAK_RR, TIRE_STATE_RR)
+        } else {
+            GeelyTireReading()
+        }
+
+        val fl = if (vhalHasTires && rawFl.pressureKpa == null && vhal.tireFlKpa != null) {
+            rawFl.copy(pressureKpa = vhal.tireFlKpa)
+        } else {
+            rawFl
+        }
+        val fr = if (vhalHasTires && rawFr.pressureKpa == null && vhal.tireFrKpa != null) {
+            rawFr.copy(pressureKpa = vhal.tireFrKpa)
+        } else {
+            rawFr
+        }
+        val rl = if (vhalHasTires && rawRl.pressureKpa == null && vhal.tireRlKpa != null) {
+            rawRl.copy(pressureKpa = vhal.tireRlKpa)
+        } else {
+            rawRl
+        }
+        val rr = if (vhalHasTires && rawRr.pressureKpa == null && vhal.tireRrKpa != null) {
+            rawRr.copy(pressureKpa = vhal.tireRrKpa)
+        } else {
+            rawRr
+        }
+
+        val sysState = if (sensor != null) {
+            readEvent(sensor, TIRE_TPMS_SYS_STATES)?.takeIf { it != Int.MIN_VALUE && it != -1 && it != 0 }
+        } else {
+            null
+        }
 
         return GeelyTireTelemetry(
             frontLeft = fl,
@@ -497,7 +546,7 @@ internal object GeelyVehicleTelemetryReader {
             rearLeft = rl,
             rearRight = rr,
             systemState = sysState,
-            anyChannelSupported = anySup || fl.hasAnyValue || fr.hasAnyValue || rl.hasAnyValue || rr.hasAnyValue,
+            anyChannelSupported = anySup || vhalHasTires || fl.hasAnyValue || fr.hasAnyValue || rl.hasAnyValue || rr.hasAnyValue,
         )
     }
 
@@ -529,7 +578,8 @@ internal object GeelyVehicleTelemetryReader {
         )
     }
 
-    private fun readVehicleInfoTelemetryLocked(sensor: Any?): GeelyVehicleInfoTelemetry {
+    private fun readVehicleInfoTelemetryLocked(sensor: Any?, now: Long): GeelyVehicleInfoTelemetry {
+        val vhal = GeelyKx11A2VhalSource.latestSnapshot()
         val odo = readFloat(sensor, SENSOR_ODOMETER)?.takeIf { it in 0f..9_999_999f }
 
         val rawTotalAvgFuel = readFloat(sensor, VS_AVG_FUEL)
@@ -541,9 +591,10 @@ internal object GeelyVehicleTelemetryReader {
         val rangeKm = (readFloat(sensor, SENSOR_ENDURANCE_MILEAGE)
             ?: readFloat(sensor, SENSOR_ENDURANCE_MILEAGE_FUEL))
             ?.takeIf { it in 0f..3000f }
+            ?: vhal.freshRemainingRangeKm(now)
 
         val fuelMl = readFloat(sensor, SENSOR_FUEL_LEVEL_ML)?.takeIf { it in 0f..200_000f }
-        val fuelLiters = fuelMl?.let { it / 1000f }
+        val fuelLiters = fuelMl?.let { it / 1000f } ?: vhal.freshFuelLiters(now)
         val fuelPct = readFloat(sensor, VS_FUEL_PERCENT)?.takeIf { it in 0f..100f }
 
         val ambientC = readFloat(sensor, SENSOR_TEMP_AMBIENT)?.takeIf { it in -50f..85f }
