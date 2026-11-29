@@ -90,9 +90,10 @@ Spacing, size and shape in the Settings screen MUST come from one place.
 
 ### 核心原则
 
-1. **优先新增独立文件，而非修改上游原有类**
-   - 将新增逻辑、车型适配或诊断封装集中在**同包下的独立新文件**中（例如 `common/src/main/java/com/shilapi/xcertplay/EcarxLocationEnhancer.kt`），不要把自定义逻辑散落到多个上游文件里。
-   - 保持同包名可以让原文件调用时**无需新增 `import`**，进一步避免文件头部 import 区产生合并冲突。
+1. **优先新增独立文件并归口到 `ext` 独立子包，而非修改上游原有类**
+   - 所有非上游新增逻辑、车型适配或通用扩展统一放在 `common/src/main/java/com/shilapi/xcertplay/ext/` 下按功能分层（如 `ext/geely/cluster/`、`ext/geely/kx11/`、`ext/diagnostics/`、`ext/usb/`），避免与上游根包中已有或未来新增的文件/类名冲突。
+   - **Manifest 持久化授权组件例外**：若 Android 系统按完整 `ComponentName` 持久化授权或启用状态（例如 `NotificationListenerService` 通知使用权），在 `com.shilapi.xcertplay` 根包保留极薄入口壳类（如 `GeelyMediaNotificationListenerService.kt`）转发到 `ext` 实现，防止老用户覆盖升级丢权限；`<activity-alias>` 的 `android:name` 同理保持不变。
+   - 对仅包含极简接入点的上游文件（如 `BootReceiver.kt`、`CarPlayHostActivity.kt`、`ClusterMapPresentation.kt`、`AirPlayPersistence.kt` 等），在接入点直接使用全限定名调用 `com.shilapi.xcertplay.ext.*`，保持上游文件 `import` 区 **0 改动**，避免头部 import 合并冲突。
 
 2. **优先组合与接口装饰器（Decorator），而非修改原类或强行继承**
    - Kotlin 类默认 `final`，且项目中大量车机适配器是 `object` 单例（如 `EcarxWheelSpeed`），不要为了继承去给上游类加 `open` / `protected`。
@@ -113,8 +114,8 @@ Spacing, size and shape in the Settings screen MUST come from one place.
 ### 参考范例
 
 - **ECARX（星越L / KX11）位置与轮速增强**：
-  - 独立实现与装饰器：`common/src/main/java/com/shilapi/xcertplay/EcarxLocationEnhancer.kt`
+  - 独立实现与装饰器：`common/src/main/java/com/shilapi/xcertplay/ext/geely/kx11/EcarxLocationEnhancer.kt`
   - 上游原文件变动：
     - `EcarxWheelSpeed.kt`：0 改动
     - `AndroidCarPlayLocationProvider.kt`：0 改动
-    - `CarPlayHostActivity.kt`：仅 ECARX 分支 1 处工厂调用接入（无新增 `import`）
+    - `CarPlayHostActivity.kt`：仅 ECARX 分支 1 处全限定工厂调用接入（无新增 `import`）

@@ -216,11 +216,12 @@ KX11 方向盘按键经由 `ECarXCarHardKeyService` → `com.geely.inputservice.
 ### 10.2 低冲突上游同步设计（开发者参考）
 为确保后续持续 `merge` / `rebase` 上游 `shihabal3amri/DiPlay` 时尽量少冲突，所有定制逻辑均集中在新增的独立扩展文件中，对上游核心文件仅保留极简接线点：
 
-- **新增独立模块**（`common/src/main/java/com/shilapi/xcertplay/`）：
-  - `EcarxKx11HeadUnit.kt`、`EcarxLocationEnhancer.kt`、`EcarxKx11WheelKeys.kt`
-  - `GeelyClusterConfig.kt`、`GeelyEcarxHardware.kt`、`GeelyEcarxDayNightReader.kt`、`GeelyVehicleMediaObserver.kt`、`GeelyVehicleTelemetry.kt`、`GeelyVehicleSignalProbe.kt`
-  - `GeelyFakeUltraView.kt`、`GeelyClusterThemes.kt`、`GeelyClusterExtraThemes.kt`、`GeelyClusterInfoPages.kt`、`GeelySelfDrawOverlay.kt`、`GeelyClusterThemeWindow.kt`、`GeelyClusterEnhancer.kt`、`GeelyClusterSettingsUi.kt`
-  - `DiagnosticR2Uploader.kt`、`DiagnosticR2UploadUi.kt`
+- **新增独立扩展包**（`common/src/main/java/com/shilapi/xcertplay/ext/`）：
+  - `ext/geely/kx11/`：`EcarxKx11HeadUnit.kt`、`EcarxLocationEnhancer.kt`、`EcarxKx11WheelKeys.kt`、`GeelyCarButtonDefaults.kt`、`GeelyKx11ShellUi.kt`、`GeelyKx11SettingsSections.kt`、`GeelyKx11SetupFlow.kt`
+  - `ext/geely/cluster/`：`GeelyApi30DimActivation.kt`、`GeelyClusterBootLauncher.kt`、`GeelyClusterConfig.kt`、`GeelyEcarxHardware.kt`、`GeelyEcarxDayNightReader.kt`、`GeelyKx11A2VhalSource.kt`、`GeelyNativeClusterMapObserver.kt`、`GeelyNativeNavClient.kt`、`GeelyTrafficLightRenderer.kt`、`GeelyVehicleMediaObserver.kt`、`GeelyVehicleTelemetry.kt`、`GeelyVehicleSignalProbe.kt`、`GeelyFakeUltraView.kt`、`GeelyClusterThemes.kt`、`GeelyClusterExtraThemes.kt`、`GeelyClusterAlbumStageRenderer.kt`、`GeelyClusterLyricsEngine.kt`、`GeelyClusterInfoPages.kt`、`GeelySelfDrawOverlay.kt`、`GeelyClusterThemeWindow.kt`、`GeelyClusterEnhancer.kt`、`GeelyClusterSettingsUi.kt`
+  - `ext/diagnostics/`：`DiagnosticR2Uploader.kt`、`DiagnosticR2UploadUi.kt`
+  - `ext/usb/`：`UsbAutoLaunchControl.kt`
+  - 根包兼容薄壳（保留原 `ComponentName` 防止老用户升级丢失系统通知使用权）：`common/src/main/java/com/shilapi/xcertplay/GeelyMediaNotificationListenerService.kt`
 - **上游文件最小化接入点**：
   - `AirPlayPersistence.kt`：4 处 KX11 默认值判断
   - `CarPlayHostActivity.kt`：挂载 `GeelyClusterEnhancer`、`GeelyEcarxDayNightReader` 与 `EcarxLocationEnhancer`

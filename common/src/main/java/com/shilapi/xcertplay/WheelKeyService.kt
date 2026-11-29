@@ -551,7 +551,7 @@ class WheelKeyService : AccessibilityService() {
 
         fun settingsChanged() {
             running?.onMain { settingsChanged() }
-            EcarxKx11WheelKeys.settingsChanged()
+            com.shilapi.xcertplay.ext.geely.kx11.EcarxKx11WheelKeys.settingsChanged()
         }
 
         fun enabledInSettings(context: Context): Boolean {

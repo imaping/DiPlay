@@ -108,6 +108,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.shilapi.xcertplay.ext.diagnostics.DiagnosticR2UploadUi
+import com.shilapi.xcertplay.ext.geely.cluster.GeelyClusterEnhancer
+import com.shilapi.xcertplay.ext.geely.cluster.GeelyVehicleDetector
+import com.shilapi.xcertplay.ext.geely.kx11.EcarxKx11WheelKeys
+import com.shilapi.xcertplay.ext.geely.kx11.GeelyKx11SettingsCategory
+import com.shilapi.xcertplay.ext.geely.kx11.GeelyKx11ShellHost
+import com.shilapi.xcertplay.ext.geely.kx11.GeelyKx11ShellUi
+import com.shilapi.xcertplay.ext.usb.UsbAutoLaunchControl
 
 internal enum class SettingsCategory {
     OVERVIEW, CONNECTION, DISPLAY, AUDIO, NAVIGATION, VEHICLE, GEELY, LANGUAGE, DIAGNOSTICS, ADVANCED, ABOUT,

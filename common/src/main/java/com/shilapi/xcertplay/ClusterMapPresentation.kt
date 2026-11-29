@@ -162,7 +162,7 @@ internal class ClusterMapPresentation(
             alpha = if (streamActive) 0f else 1f
             visibility = if (streamActive) View.GONE else View.VISIBLE
         }
-        val mapRoot = GeelyClusterEnhancer.attachToPresentation(this, display, root, dark)
+        val mapRoot = com.shilapi.xcertplay.ext.geely.cluster.GeelyClusterEnhancer.attachToPresentation(this, display, root, dark)
         setContentView(ClusterDashboardView(context, mapRoot, FrameLayout.LayoutParams(videoParams)).also {
             dashboard = it
             it.setOutputVisible(mapVisible)
@@ -171,7 +171,7 @@ internal class ClusterMapPresentation(
 
     override fun onStart() {
         super.onStart()
-        GeelyClusterEnhancer.onPresentationStarted(context, display)
+        com.shilapi.xcertplay.ext.geely.cluster.GeelyClusterEnhancer.onPresentationStarted(context, display)
         // On the Geely head unit the cluster keeps its factory layer over Android's display 2
         // until the DIM service is asked to project; the stock map does the same.
         if (!GeelyClusterDisplay.supported()) return
@@ -185,14 +185,14 @@ internal class ClusterMapPresentation(
     }
 
     override fun onStop() {
-        GeelyClusterEnhancer.onPresentationStopped()
+        com.shilapi.xcertplay.ext.geely.cluster.GeelyClusterEnhancer.onPresentationStopped()
         if (GeelyClusterDisplay.supported()) {
             projectionHandler.removeCallbacks(projectionTick)
             // Hand the projection back only while DiPlay still holds it. The switch is head-unit-wide
             // and the stock map drives it too, so when the map owns the cluster (the wheel key woke
             // it) switching it off here would take the map off the cluster as well. Read it back
             // first: the last readings decide, and this final one is the freshest evidence.
-            val handBack = !GeelyClusterEnhancer.isPersistentThemeActive() &&
+            val handBack = !com.shilapi.xcertplay.ext.geely.cluster.GeelyClusterEnhancer.isPersistentThemeActive() &&
                 projectionWatchdog.shouldHandBack(GeelyClusterProjection.status())
             if (handBack) GeelyClusterProjection.set(false, context)
             projectionWatchdog.reset()
@@ -238,7 +238,7 @@ internal class ClusterMapPresentation(
 
     fun setTurnCardNightMode(night: Boolean) {
         turnCardView?.setNightMode(night)
-        GeelyClusterEnhancer.onNightModeChanged(night)
+        com.shilapi.xcertplay.ext.geely.cluster.GeelyClusterEnhancer.onNightModeChanged(night)
     }
 
     fun setTurnCardOpacity(percent: Int) {
@@ -274,8 +274,8 @@ internal class ClusterMapPresentation(
                         GeelyClusterDisplay.matches(display, size.x, size.y)
                     }?.let { return it }
                 }
-                if (GeelyVehicleDetector.isGeelyOrEcarx(context)) {
-                    GeelyVehicleDetector.findClusterDisplay(context)?.let { return it }
+                if (com.shilapi.xcertplay.ext.geely.cluster.GeelyVehicleDetector.isGeelyOrEcarx(context)) {
+                    com.shilapi.xcertplay.ext.geely.cluster.GeelyVehicleDetector.findClusterDisplay(context)?.let { return it }
                 }
                 return displays.firstOrNull { display ->
                     val size = sizeOf(display)

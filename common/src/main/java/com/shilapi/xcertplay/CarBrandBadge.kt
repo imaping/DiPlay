@@ -13,7 +13,11 @@ enum class CarBrandBadge(
     val labelRes: Int,
     val iconRawRes: Int,
 ) {
-    DEFAULT("default", GeelyCarButtonDefaults.DEFAULT_LABEL_RES, GeelyCarButtonDefaults.DEFAULT_ICON_RAW_RES),
+    DEFAULT(
+        "default",
+        com.shilapi.xcertplay.ext.geely.kx11.GeelyCarButtonDefaults.DEFAULT_LABEL_RES,
+        com.shilapi.xcertplay.ext.geely.kx11.GeelyCarButtonDefaults.DEFAULT_ICON_RAW_RES,
+    ),
     WANGCHAO("wangchao", R.string.settings_car_brand_wangchao, R.raw.ic_car_wangchao),
     HAIYANG("haiyang", R.string.settings_car_brand_haiyang, R.raw.ic_car_haiyang),
     FANGCHENGBAO(

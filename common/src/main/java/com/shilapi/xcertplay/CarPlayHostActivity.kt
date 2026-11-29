@@ -904,7 +904,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
         NavigationWidgetUpdater.attach(applicationContext)
         CarPlayCallKeys.install(applicationContext)
-        GeelyClusterEnhancer.attachHost(this, ::appendLog) { night -> nightModeController.systemChanged(night) }
+        com.shilapi.xcertplay.ext.geely.cluster.GeelyClusterEnhancer.attachHost(this, ::appendLog) { night -> nightModeController.systemChanged(night) }
         CenterMapOverlay.requestShow = ::showCenterMap
         MapMirrors.sink = mirrorSink
         MapMirrors.onChanged = mirrorsChanged
@@ -923,7 +923,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         initializeSessionLog()
         lastConfiguration = Configuration(resources.configuration)
         darkMode = savedInstanceState?.getBoolean("carplay_night_active")
-            ?: GeelyEcarxDayNightReader.resolveSystemNight(nightModeOrNull(resources.configuration.uiMode) ?: false)
+            ?: com.shilapi.xcertplay.ext.geely.cluster.GeelyEcarxDayNightReader.resolveSystemNight(nightModeOrNull(resources.configuration.uiMode) ?: false)
         appNight = resolveAppNightNow(darkMode)
         logThemeState(ThemeModeDiagnostics.Source.CREATE, resources.configuration)
         advancedAudioChannelMappingSupported =
@@ -974,7 +974,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         nightSchedule = AirPlayPersistence.loadCarPlayNightSchedule(this)
         nightModeController.configure(
             carPlayNightMode,
-            GeelyEcarxDayNightReader.resolveSystemNight(nightModeOrNull(resources.configuration.uiMode) ?: false),
+            com.shilapi.xcertplay.ext.geely.cluster.GeelyEcarxDayNightReader.resolveSystemNight(nightModeOrNull(resources.configuration.uiMode) ?: false),
             ambientLightThreshold,
             ambientDelaySeconds,
             nightSchedule,
@@ -1255,7 +1255,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         val savedThreshold = AirPlayPersistence.loadAmbientLightThreshold(this)
         val savedDelay = AirPlayPersistence.loadAmbientDelaySeconds(this)
         val savedSchedule = AirPlayPersistence.loadCarPlayNightSchedule(this)
-        val systemNight = GeelyEcarxDayNightReader.resolveSystemNight(nightModeOrNull(resources.configuration.uiMode) ?: false)
+        val systemNight = com.shilapi.xcertplay.ext.geely.cluster.GeelyEcarxDayNightReader.resolveSystemNight(nightModeOrNull(resources.configuration.uiMode) ?: false)
         if (savedNightMode != carPlayNightMode || savedThreshold != ambientLightThreshold ||
             savedDelay != ambientDelaySeconds || savedSchedule != nightSchedule) {
             carPlayNightMode = savedNightMode
@@ -1568,7 +1568,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             presentation.setTurnCardNightMode(effectiveNight)
             presentation.setTurnCardGuidance(if (overlay) clusterTurnGuidance else null)
         }
-        GeelyClusterEnhancer.onTurnGuidanceUpdated(this, clusterTurnGuidance, presentations.isNotEmpty())
+        com.shilapi.xcertplay.ext.geely.cluster.GeelyClusterEnhancer.onTurnGuidanceUpdated(this, clusterTurnGuidance, presentations.isNotEmpty())
     }
     private fun dismissClusterPresentation() {
         ClusterActivityOutput.stop(this)
@@ -1659,7 +1659,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             if (size.x > 0 && size.y > 0) {
                 clusterStreamOnDisplay = true
                 if ((GeelyClusterDisplay.supported() && GeelyClusterDisplay.matches(display, size.x, size.y)) ||
-                    GeelyClusterEnhancer.matchesClusterStream(this, display, size.x, size.y)) {
+                    com.shilapi.xcertplay.ext.geely.cluster.GeelyClusterEnhancer.matchesClusterStream(this, display, size.x, size.y)) {
                     // Geely's cluster panel is the stream: no scale presets, the safe area carries the readouts.
                     return GeelyClusterDisplay.streamConfig(
                         AirPlayPersistence.loadClusterContent(this),
@@ -2067,7 +2067,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
         if (MapMirrors.onChanged === mirrorsChanged) MapMirrors.onChanged = null
         stopPlayerSettings?.invoke(); stopPlayerSettings = null
-        GeelyClusterEnhancer.detachHost()
+        com.shilapi.xcertplay.ext.geely.cluster.GeelyClusterEnhancer.detachHost()
         dismissClusterPresentation()
         mainHandler.removeCallbacks(applyDisplaySize)
         mainHandler.removeCallbacks(recheckSizeAfterVideoPlayer)
@@ -5774,7 +5774,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                 !config.locationReportingEnabled -> null
                 config.identification.vehicleSpeedEnabled &&
                     !com.shilapi.xcertplay.hud.BydOutputSettings.wheelSpeedToIphoneActive(this) ->
-                    EcarxLocationEnhancer.create(this, ::appendLog)
+                    com.shilapi.xcertplay.ext.geely.kx11.EcarxLocationEnhancer.create(this, ::appendLog)
                 config.identification.vehicleSpeedEnabled -> VehicleSpeedLocationProvider(
                     AndroidCarPlayLocationProvider(this),
                     com.shilapi.xcertplay.hud.BydNavigationOutputs.wheelSpeed(applicationContext),
@@ -5880,7 +5880,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         lastConfiguration = Configuration(newConfig)
         nightModeDiagnosticSource = source
         try {
-            if (GeelyEcarxDayNightReader.latestNight() == null) {
+            if (com.shilapi.xcertplay.ext.geely.cluster.GeelyEcarxDayNightReader.latestNight() == null) {
                 nightModeOrNull(newConfig.uiMode)?.let { nightModeController.systemChanged(it) }
             }
         } finally {

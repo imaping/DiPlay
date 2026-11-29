@@ -152,7 +152,7 @@ object AirPlayPersistence {
 
     const val DEFAULT_MANUFACTURER = "DiPlay"
     const val DEFAULT_MODEL = "DiPlay"
-    const val DEFAULT_OEM_LABEL = GeelyCarButtonDefaults.DEFAULT_OEM_LABEL
+    const val DEFAULT_OEM_LABEL = com.shilapi.xcertplay.ext.geely.kx11.GeelyCarButtonDefaults.DEFAULT_OEM_LABEL
     const val DEFAULT_CAR_BRAND = "default"
     const val DEFAULT_MFI_I2C_PATH = "/dev/i2c-1"
 
@@ -265,7 +265,7 @@ object AirPlayPersistence {
 
     fun loadAudioFocusEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_AUDIO_FOCUS_ENABLED, EcarxKx11HeadUnit.detected)
+            .getBoolean(KEY_AUDIO_FOCUS_ENABLED, com.shilapi.xcertplay.ext.geely.kx11.EcarxKx11HeadUnit.detected)
 
     fun saveAudioFocusEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -286,7 +286,7 @@ object AirPlayPersistence {
     /** Opt-in (#946, #545): each navigation prompt requests duckable focus. Applies only while audio focus is on. */
     fun loadNavigationPromptAudioFocus(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_NAVIGATION_PROMPT_AUDIO_FOCUS, EcarxKx11HeadUnit.detected)
+            .getBoolean(KEY_NAVIGATION_PROMPT_AUDIO_FOCUS, com.shilapi.xcertplay.ext.geely.kx11.EcarxKx11HeadUnit.detected)
 
     fun saveNavigationPromptAudioFocus(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -626,7 +626,7 @@ object AirPlayPersistence {
 
     fun loadLocationReportingEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_LOCATION_REPORTING_ENABLED, EcarxKx11HeadUnit.detected)
+            .getBoolean(KEY_LOCATION_REPORTING_ENABLED, com.shilapi.xcertplay.ext.geely.kx11.EcarxKx11HeadUnit.detected)
 
     fun saveLocationReportingEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -659,7 +659,7 @@ object AirPlayPersistence {
     }
 
     fun loadOemLabel(context: Context): String =
-        GeelyCarButtonDefaults.loadOemLabel(context, PREFS, KEY_OEM_LABEL)
+        com.shilapi.xcertplay.ext.geely.kx11.GeelyCarButtonDefaults.loadOemLabel(context, PREFS, KEY_OEM_LABEL)
 
     fun saveOemLabel(context: Context, oemLabel: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -731,7 +731,7 @@ object AirPlayPersistence {
 
     fun loadFps(context: Context): Int = AirPlayDisplaySettings.sanitizeFps(
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getInt(KEY_FPS, if (EcarxKx11HeadUnit.detected) 60 else 30),
+            .getInt(KEY_FPS, if (com.shilapi.xcertplay.ext.geely.kx11.EcarxKx11HeadUnit.detected) 60 else 30),
     )
 
     /** Music buffer for the session's transport. Wireless and wired USB have separate settings. */
@@ -947,7 +947,7 @@ object AirPlayPersistence {
     }
 
     fun loadClusterMapEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CLUSTER_MAP, EcarxKx11HeadUnit.detected)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CLUSTER_MAP, com.shilapi.xcertplay.ext.geely.kx11.EcarxKx11HeadUnit.detected)
 
     fun loadAdbClusterEnabled(context: Context): Boolean = loadClusterMapEnabled(context) &&
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ADB_CLUSTER_ACTIVITY, false)
